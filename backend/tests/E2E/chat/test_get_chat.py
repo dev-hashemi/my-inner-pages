@@ -5,9 +5,12 @@ Tests the happy path for the GET /api/v0/chats/{chat_id} endpoint.
 """
 
 import pytest
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 
 from app.chat.db.models import Chat, ChatMessage
+from app.core.config import Settings
+from app.core.rate_limit import limiter
+from app.main import create_app
 from tests.config import CHAT_PREFIX
 
 
@@ -146,3 +149,21 @@ async def test_stream_chat_edit_beyond_context_window_preserves_history(
     assert updated_chat.messages[44].content == "edited-44"
     assert updated_chat.messages[44].role == "user"
     assert updated_chat.messages[45].role == "assistant"
+
+
+@pytest.mark.asyncio
+async def test_invalid_chat_id_with_rate_limiting_disabled(
+    test_user: dict, test_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = test_settings.model_copy(update={"rate_limit_enabled": False})
+    monkeypatch.setattr("app.main.get_settings", lambda: settings)
+    monkeypatch.setattr(limiter, "enabled", False)
+    async with AsyncClient(
+        transport=ASGITransport(app=create_app()),
+        base_url="http://test",
+        cookies={"access_token": test_user["access_token"]},
+    ) as client:
+        response = await client.get(f"{CHAT_PREFIX}/invalid")
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Invalid chat_id: 'invalid' is not a valid ObjectId"}

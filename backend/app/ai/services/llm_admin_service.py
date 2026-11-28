@@ -12,6 +12,7 @@ from app.ai.api.schemas.llm_admin import (
 from app.ai.config import AIModuleConfig
 from app.ai.db.models import LLMProvider
 from app.ai.db.repository import LLMProviderRepository
+from app.ai.llm_provider import reload_llm_client
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -184,14 +185,12 @@ class LLMAdminService:
 
         await self.repository.replace_providers(records_to_insert)
 
-        from app.ai.deps import reload_llm_client
         await reload_llm_client(self.config, self.repository)
 
         logger.info("admin_update_providers_db_success", count=len(records_to_insert))
         return {"status": "success", "message": "Providers updated in database and hot-reloaded successfully."}
 
     async def reload_providers(self) -> dict:
-        from app.ai.deps import reload_llm_client
         await reload_llm_client(self.config, self.repository)
         return {"status": "success", "message": "LLM client reloaded successfully."}
 

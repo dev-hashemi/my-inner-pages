@@ -21,6 +21,7 @@ Python 3.11+ FastAPI server with MongoDB/Beanie, LangChain AI, JWT auth.
 - **Layer pattern per module:** `api/routes/` → `facade/` → `services/` → `db/repository.py`
 - **Auth module sub-services:** `TokenService` (JWT + hashing), `SessionService` (session lifecycle + RTR + Redis blacklisting), `SessionRepository` (RefreshToken persistence), `UserAgentService` (UA parsing), `CookieService`, `TokenBlacklistService`
 - **DI:** Routes use `Depends(get_*)` — never instantiate services directly
+- **MongoDB lifecycle:** The ASGI lifespan owns the Motor client. Use `Depends(get_client)` for raw client access. Register Beanie documents in `core/deps/database.py::init_database`, which also initializes isolated test databases.
 - **Route prefix:** `/api/v0` set in `main.py`
 - **Tiptap JSON Content Model:** Journal content is stored losslessly as native Tiptap AST subdocuments (`content_json: Dict[str, Any]`) in the `Journal` Beanie document. `app/journals/utils/tiptap_parser.py` (`extract_text_from_tiptap_json`) performs pure in-memory plain text extraction on-the-fly to populate `content_text` for LLM context injection and rumination index calculations.
 
@@ -59,7 +60,7 @@ Python 3.11+ FastAPI server with MongoDB/Beanie, LangChain AI, JWT auth.
 ## AI-specific notes
 - `USE_MOCK_LLM=true` in `.env` for offline dev — avoids API costs
 - Test suite auto-enables mock LLM via conftest fixture overrides
-- LLM client selected via `get_llm_client()` dependency in `ai/deps.py`. It queries active model configs from MongoDB asynchronously and caches the client singleton via `@lru_cache` based on the serialized configuration hashes.
+- Chat and memory both inject `get_llm_client` from `ai/llm_provider.py`. Admin reloads use the same provider cache. It queries active model configs from MongoDB asynchronously and caches the client singleton via `@lru_cache` based on the serialized configuration hashes.
 - If no providers are configured in the database, the client automatically falls back to `MockLLMClient` to prevent system crashes.
 - Configurations are stored in MongoDB via the `LLMProvider` Beanie Document and retrieved using the `LLMProviderRepository` in `ai/db/repository.py`.
 - API keys in the database configuration support environment variable placeholders using the shell-style format `"${ENV_VAR_NAME}"` (e.g. `"api_key": "${OPENROUTER_API_KEY}"`), which are dynamically resolved at runtime. Obfuscation logic in routes prevents exposure of actual keys.

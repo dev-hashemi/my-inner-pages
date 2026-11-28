@@ -14,7 +14,7 @@ graph TD
     Routes -->|Dependency Injection| Repo[app.ai.db.repository.LLMProviderRepository]
     Repo -->|ODM Beanie| MongoDB[(llm_providers Collection)]
     
-    Deps[app.ai.deps.get_llm_client] -->|Queries| Repo
+    Deps[app.ai.llm_provider.get_llm_client] -->|Queries| Repo
     Deps -->|Caches Instance| Cache{lru_cache}
     Cache -->|Instantiates| LiteLLM[app.ai.integrations.litellm_client.LiteLLMClient]
 ```
@@ -36,10 +36,10 @@ The [LLMProviderRepository](file:///home/ali/Projects/Own-Projects/my-inner-page
 
 ## ⚡ Cache & Performance Management
 
-To prevent blocking database reads on every message reflection or chat request, the LLM client uses a standard **Python LRU Cache** wrapper inside [deps.py](file:///home/ali/Projects/Own-Projects/my-inner-pages-root/my-inner-pages/backend/app/ai/deps.py):
+To prevent blocking database reads on every message reflection or chat request, the LLM client uses a standard **Python LRU Cache** wrapper inside [llm_provider.py](../../app/ai/llm_provider.py):
 
 1. **Async Fetching & Hashing:**
-   When [get_llm_client()](file:///home/ali/Projects/Own-Projects/my-inner-pages-root/my-inner-pages/backend/app/ai/deps.py#L41) is called, it queries the database repository asynchronously for active providers and converts their configurations to a sorted JSON tuple.
+   When `get_llm_client()` is called, it queries the database repository asynchronously for active providers and converts their configurations to a sorted JSON tuple.
 2. **Standard Caching Factory:**
    The hashable tuple is passed to `get_cached_litellm_client(model_list_tuple, ...)`, which is decorated with `@lru_cache(maxsize=1)`.
 3. **Zero-Downtime Hot-Swaps:**

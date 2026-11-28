@@ -1,18 +1,20 @@
-import asyncio
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from dotenv import load_dotenv
 load_dotenv()
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from motor.motor_asyncio import AsyncIOMotorClient
 
 from app.ai.api.routes import llm_admin as llm_admin_router
 from app.auth.api.routes import auth as auth_router
 from app.auth.api.routes import google as google_router
 from app.ai.api.routes import chat as chat_router
 from app.chat.api.routes import chat_rest as chat_rest_router
-from app.core.deps.database import get_client, init_database
+from app.core.deps.database import database_connection, get_client
 from app.core.deps.settings import get_settings
 from app.core.logging import configure_logging, get_logger
 from app.core.rate_limit import limiter, configure_limiter
@@ -39,7 +41,7 @@ init_sentry(
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[dict[str, AsyncIOMotorClient]]:
     """
     Application lifespan manager.
     Handles startup and shutdown events.
@@ -52,54 +54,23 @@ async def lifespan(app: FastAPI):
         database=settings.database_name,
     )
 
-    # Retry connecting to MongoDB with exponential backoff
-    max_retries = 10
-    base_delay = 2
-    last_exception = None
-    for attempt in range(1, max_retries + 1):
-        try:
-            client = await init_database()
-            last_exception = None
-            break
-        except Exception as e:
-            last_exception = e
-            if attempt < max_retries:
-                delay = base_delay * (2 ** (attempt - 1))
-                logger.warning(
-                    "database_connection_retry",
-                    attempt=attempt,
-                    max_retries=max_retries,
-                    delay=delay,
-                    error=str(e),
-                )
-                logger.info("waiting_for_mongodb", attempt=attempt, max_retries=max_retries, delay=delay)
-                await asyncio.sleep(delay)
-    if last_exception:
-        logger.error("database_connection_failed", error=str(last_exception))
-        from app.core.error_monitoring import capture_exception
-        capture_exception(
-            last_exception,
-            {"context": "database_connection_retry_exhausted", "attempts": max_retries},
-        )
-        raise last_exception
-
-    logger.info("database_connected", database=settings.database_name)
-    logger.info("application_started", environment=settings.environment)
-
-    yield
-
-    # Shutdown
     from app.auth.deps import close_token_blacklists
     from app.auth.api.routes.google import close_google_oauth_services
     import sentry_sdk
-    sentry_sdk.add_breadcrumb(
-        message="application_shutdown",
-        category="lifecycle",
-        level="info",
-    )
-    await close_token_blacklists()
-    await close_google_oauth_services()
-    client.close()
+
+    async with AsyncExitStack() as resources:
+        client = await resources.enter_async_context(database_connection(settings))
+        resources.push_async_callback(close_google_oauth_services)
+        resources.push_async_callback(close_token_blacklists)
+        logger.info("application_started", environment=settings.environment)
+        try:
+            yield {"mongo_client": client}
+        finally:
+            sentry_sdk.add_breadcrumb(
+                message="application_shutdown",
+                category="lifecycle",
+                level="info",
+            )
     logger.info("application_shutdown")
 
 
@@ -137,9 +108,8 @@ def create_app() -> FastAPI:
 
     if settings.rate_limit_enabled:
         import re
-        from slowapi.errors import RateLimitExceeded as SlowapiRateLimitExceeded
-        from fastapi.responses import JSONResponse
-        @app.exception_handler(SlowapiRateLimitExceeded)
+
+        @app.exception_handler(RateLimitExceeded)
         async def rate_limit_handler(request, exc):
             detail = str(exc)
             match = re.search(r'per\s+(\d+)\s+(second|minute|hour)', detail)
@@ -209,7 +179,6 @@ def create_app() -> FastAPI:
             "client_ip": request.client.host if request.client else None,
         })
         sentry_sdk.capture_exception(exc)
-        from fastapi.responses import JSONResponse
         return JSONResponse(
             status_code=500,
             content={"detail": "Internal server error"},
@@ -244,11 +213,10 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/health", tags=["health"])
-    async def health_check():
+    async def health_check(client: AsyncIOMotorClient = Depends(get_client)):
         """Health check endpoint with database connectivity check."""
         try:
             # Check database connection
-            client = await get_client()
             await client.admin.command('ping')
             
             return {
@@ -259,7 +227,6 @@ def create_app() -> FastAPI:
             }
         except Exception as e:
             logger.error("health_check_failed", error=str(e))
-            from fastapi.responses import JSONResponse
             return JSONResponse(
                 status_code=503,
                 content={

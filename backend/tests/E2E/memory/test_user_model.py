@@ -5,9 +5,14 @@ Tests the happy path for user model lifecycle: creation via journal
 entries, admin inspection, and manual update trigger.
 """
 
+from unittest.mock import AsyncMock
+
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient
 
+from app.ai.integrations.base import LLMClient
+from app.ai.llm_provider import get_llm_client
 from app.journals.api.config import JournalRoutes
 from app.memory.db.models import UserModel
 from tests.config import JOURNALS_PREFIX, MEMORY_PREFIX
@@ -182,3 +187,16 @@ async def test_user_model_isolated_per_user(
     user_ids = {m.user_id for m in models}
     assert test_user["user_id"] in user_ids
     assert another_test_user["user_id"] in user_ids
+
+
+@pytest.mark.asyncio
+async def test_update_uses_shared_llm_dependency(app: FastAPI, authenticated_client: AsyncClient) -> None:
+    llm = AsyncMock(spec=LLMClient)
+    llm.generate.return_value = '{"activeThemes": ["a theme from the injected client"]}'
+    app.dependency_overrides[get_llm_client] = lambda: llm
+
+    update = await authenticated_client.post(f"{MEMORY_PREFIX}/update-user-model")
+    assert update.status_code == 200
+    llm.generate.assert_awaited_once()
+    model = await authenticated_client.get(f"{MEMORY_PREFIX}/user-model")
+    assert model.json()["activeThemes"] == ["a theme from the injected client"]

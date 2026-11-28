@@ -8,22 +8,18 @@ test client, and authenticated users for end-to-end testing.
 import pytest
 import pytest_asyncio
 import asyncio
+from contextlib import closing
 from typing import AsyncGenerator, Generator
 from httpx import AsyncClient, ASGITransport
 from motor.motor_asyncio import AsyncIOMotorClient
-from beanie import init_beanie
 
 from app.main import create_app
 from app.core.config import Settings
 from app.core.deps.settings import get_settings
 from app.auth.api.config import AuthRoutes
 from tests.config import AUTH_PREFIX
-from app.auth.db.models import User, RefreshToken
-from app.journals.db.models import Journal
-from app.journals.db.tag_model import Tag
-from app.memory.db.models import UserModel
-from app.chat.db.models import Chat
-from app.feedback.db.models import Feedback
+from app.auth.db.models import User
+from app.core.deps.database import get_client, init_database
 
 
 @pytest.fixture(scope="session")
@@ -45,11 +41,9 @@ def test_settings(monkeypatch_session) -> Settings:
     """
     import os
     from app.core.deps.settings import get_settings
-    from app.core.deps.database import create_motor_client
     
     # Clear the lru_cache on get_settings
     get_settings.cache_clear()
-    create_motor_client.cache_clear()
     
     worker_id = os.environ.get("PYTEST_XDIST_WORKER", "master")
     database_name = f"journaling_app_test_{worker_id}" if worker_id != "master" else "journaling_app_test"
@@ -79,7 +73,7 @@ async def test_db_client(test_settings: Settings) -> AsyncGenerator[AsyncIOMotor
     """
     Create a MongoDB client for the test database.
     
-    Clears motor cache per event loop and cleans up collection data after each test.
+    Bind the application models to this event loop and clean up after each test.
     
     Args:
         test_settings: Test settings fixture
@@ -87,39 +81,24 @@ async def test_db_client(test_settings: Settings) -> AsyncGenerator[AsyncIOMotor
     Yields:
         MongoDB client connected to test database
     """
-    # Clear cached motor client to avoid cross-event-loop issues
-    from app.core.deps.database import create_motor_client
-    create_motor_client.cache_clear()
-
     # Reset rate limiter state to avoid interference between tests
     from app.core.rate_limit import limiter
     limiter.reset()
     
-    client = AsyncIOMotorClient(test_settings.mongo_url)
-    db = client[test_settings.database_name]
-    
-    from app.ai.db.models import LLMProvider
+    with closing(AsyncIOMotorClient(test_settings.mongo_url)) as client:
+        db = client[test_settings.database_name]
+        await init_database(db)
+        try:
+            yield client
+        finally:
+            # Retain indexes between tests.
+            collection_names = await db.list_collection_names()
+            await asyncio.gather(*(
+                db[name].delete_many({})
+                for name in collection_names
+                if not name.startswith("system.")
+            ))
 
-    # Initialize Beanie for current event loop
-    await init_beanie(
-        database=db,
-        document_models=[User, RefreshToken, Journal, Tag, UserModel, Chat, LLMProvider, Feedback],
-        allow_index_dropping=True,
-    )
-    
-    try:
-        yield client
-    finally:
-        # Fast concurrent cleanup: wipe collection documents while retaining indexes
-        collection_names = await db.list_collection_names()
-        delete_tasks = [
-            db[col].delete_many({})
-            for col in collection_names
-            if not col.startswith("system.")
-        ]
-        if delete_tasks:
-            await asyncio.gather(*delete_tasks)
-        client.close()
 
 
 @pytest_asyncio.fixture
@@ -134,7 +113,6 @@ async def app(test_settings: Settings, test_db_client: AsyncIOMotorClient):
     Returns:
         Configured FastAPI application
     """
-    from app.core.deps.database import get_client
     from app.auth.config import AuthModuleConfig
     from app.auth.deps import get_auth_config
     

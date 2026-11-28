@@ -1,22 +1,20 @@
+import os
+
 import pytest
 import pytest_asyncio
-from beanie import init_beanie
 from motor.motor_asyncio import AsyncIOMotorClient
 
-from app.auth.db.models import User
-from app.journals.db.models import Journal
-from app.chat.db.models import Chat
-from app.memory.db.models import UserModel
+from app.core.deps.database import init_database
 
-
-import os
 
 worker_id = os.environ.get("PYTEST_XDIST_WORKER", "master")
 TEST_DB_NAME = f"journaling_app_integration_test_{worker_id}" if worker_id != "master" else "journaling_app_integration_test"
 
-DOCUMENT_MODELS = [User, Journal, Chat, UserModel]
-
 COLLECTION_SPEC = [
+    {"name": "refresh_tokens", "expected_indexes": {"token_hash_1", "expires_at_1"}},
+    {"name": "tags", "expected_indexes": {"user_id_1_name_text"}},
+    {"name": "llm_providers", "expected_indexes": {"order_1", "is_active_1"}},
+    {"name": "feedback", "expected_indexes": {"user_id_1", "created_at_-1"}},
     {
         "name": "users",
         "expected_indexes": {"_id_", "email_1", "created_at_1"},
@@ -53,10 +51,7 @@ COLLECTION_SPEC = [
 @pytest_asyncio.fixture
 async def initted_db(mongo_client: AsyncIOMotorClient):
     db = mongo_client[TEST_DB_NAME]
-    await init_beanie(
-        database=db,
-        document_models=DOCUMENT_MODELS,
-    )
+    await init_database(db)
     yield db
     await mongo_client.drop_database(TEST_DB_NAME)
 
