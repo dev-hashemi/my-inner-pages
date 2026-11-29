@@ -29,4 +29,6 @@ jobs:
 
       - name: Run backend E2E tests
         working-directory: backend
+        env:
+          JWT_SECRET_KEY: test-secret-key-for-testing-only
         run: uv run pytest tests/E2E/ -v --tb=short
