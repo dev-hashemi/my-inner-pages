@@ -64,19 +64,19 @@ jobs:
           docker build \
             --build-arg VITE_API_URL=$VITE_API_URL \
             --build-arg VITE_SENTRY_DSN=$VITE_SENTRY_DSN \
-            -t my-inner-pages-frontend:$SHA \
-            -t my-inner-pages-frontend \
+            -t inner-pages-frontend:$SHA \
+            -t inner-pages-frontend \
             ./frontend
 
           GIT_TAG=$(git describe --tags --always)
           echo "Building backend image (version: $GIT_TAG)..."
           docker build \
-            -t my-inner-pages-backend:$SHA \
-            -t my-inner-pages-backend \
+            -t inner-pages-backend:$SHA \
+            -t inner-pages-backend \
             ./backend
 
           echo "Saving images..."
-          docker save my-inner-pages-frontend:$SHA my-inner-pages-backend:$SHA | gzip > /tmp/images.tar.gz
+          docker save inner-pages-frontend:$SHA inner-pages-backend:$SHA | gzip > /tmp/images.tar.gz
           ls -lh /tmp/images.tar.gz
 
       - name: Upload images to VPS
@@ -101,7 +101,7 @@ jobs:
             # Cleanup Docker images (NOT the tar.gz — that's needed later)
             cleanup_images() {
               echo "=== Cleanup: removing stale Docker images ==="
-              for repo in my-inner-pages-backend my-inner-pages-frontend; do
+              for repo in inner-pages-backend inner-pages-frontend; do
                 docker images "\$repo" --format '{{.CreatedAt}}|{{.ID}}|{{.Tag}}' \
                   | grep -v '|latest' | grep -v '|<none>' \
                   | sort -r \
@@ -156,7 +156,7 @@ jobs:
             echo "=== Pre-deploy import smoke test ==="
             timeout 30 docker run --rm \
               --env-file ./.env \
-              my-inner-pages-backend:$SHA \
+              inner-pages-backend:$SHA \
               python -c "import app.main; print('import ok')" 2>&1 || {
               echo "Backend image import test failed (timeout or error)"
               echo "The app module cannot be imported — aborting deploy."
@@ -220,7 +220,7 @@ jobs:
               --restart unless-stopped \
               -m 512m \
               --cpus 0.5 \
-              my-inner-pages-backend:$SHA
+              inner-pages-backend:$SHA
 
             echo "Health-checking new backend..."
             HEALTHY=false
@@ -307,7 +307,7 @@ jobs:
             mkdir -p /srv/frontend/releases/$SHA
 
             docker rm -f frontend-extract 2>/dev/null || true
-            docker create --name frontend-extract my-inner-pages-frontend:$SHA
+            docker create --name frontend-extract inner-pages-frontend:$SHA
             docker cp frontend-extract:/usr/share/nginx/html/. /srv/frontend/releases/$SHA/
             docker rm frontend-extract
             chmod -R a+rX /srv/frontend/releases/$SHA/

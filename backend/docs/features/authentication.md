@@ -1,6 +1,6 @@
 # Dual-Token Authentication Architecture
 
-**My Inner Pages** uses a production-ready **Dual-Token Authentication Architecture** with **Refresh Token Rotation (RTR)**, **Reuse Attack Detection**, and **HttpOnly Cookie Storage**.
+**Inner Pages** uses a production-ready **Dual-Token Authentication Architecture** with **Refresh Token Rotation (RTR)**, **Reuse Attack Detection**, and **HttpOnly Cookie Storage**.
 
 ---
 
@@ -121,7 +121,7 @@ Users can view and manage their active login sessions across devices from **Sett
   - `GET /api/v0/auth/sessions`: List active device session families, accurately identifying `is_current` via access token `fam` claim.
   - `DELETE /api/v0/auth/sessions/{family_id}`: Remotely revoke a specific session family with instant 0-second ejection.
   - `POST /api/v0/auth/sessions/revoke-others`: Revoke all active sessions except the user's current session.
-- **UI Component**: [ActiveSessionsCard.tsx](file:///home/ali/Projects/my-projects/inner-pages/my-inner-pages/frontend/src/components/settings/ActiveSessionsCard.tsx) renders device icons, current device badge (`This Device • Active Now`), exact timestamp formatting, and single-click remote revocation controls.
+- **UI Component**: [ActiveSessionsCard.tsx](../../../frontend/src/components/settings/ActiveSessionsCard.tsx) renders device icons, current device badge (`This Device • Active Now`), exact timestamp formatting, and single-click remote revocation controls.
 
 ---
 

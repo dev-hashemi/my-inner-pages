@@ -1,4 +1,4 @@
-# My Inner Pages - Frontend
+# Inner Pages - Frontend
 
 React + TypeScript journaling app with authentication and AI-powered reflections.
 

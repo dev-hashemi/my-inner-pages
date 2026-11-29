@@ -1,6 +1,6 @@
 # AI Module
 
-This module provides AI-powered features for the My Inner Pages journaling app.
+This module provides AI-powered features for the Inner Pages journaling app.
 
 ## Features
 

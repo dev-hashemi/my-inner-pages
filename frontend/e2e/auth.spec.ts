@@ -5,7 +5,7 @@ test.describe('Auth flow', () => {
   test('registers a new user and shows success screen', async ({ page }) => {
     await page.goto('/');
 
-    await expect(page.getByText('Meet Yourself on the Page')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'Inner Pages', level: 1, exact: true })).toBeVisible({ timeout: 10000 });
 
     await page.getByText('Start Writing').first().click();
     await expect(page.getByText('Welcome Back')).toBeVisible();
@@ -98,7 +98,7 @@ test.describe('Auth flow', () => {
       .click();
 
     await expect(
-      page.getByText('Meet Yourself on the Page')
+      page.getByRole('heading', { name: 'Inner Pages', level: 1, exact: true })
     ).toBeVisible();
   });
 
@@ -178,7 +178,7 @@ test.describe('Auth flow', () => {
 
     // Should redirect back to landing page
     await expect(
-      page.getByText('Meet Yourself on the Page')
+      page.getByRole('heading', { name: 'Inner Pages', level: 1, exact: true })
     ).toBeVisible({ timeout: 10000 });
   });
 

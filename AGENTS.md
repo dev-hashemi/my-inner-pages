@@ -1,4 +1,4 @@
-# My Inner Pages
+# Inner Pages
 
 AI-powered private journaling app. Backend: FastAPI + MongoDB. Frontend: React + Vite.
 

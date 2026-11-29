@@ -1,4 +1,4 @@
-# My Inner Pages — Backend
+# Inner Pages — Backend
 
 Python 3.11+ FastAPI server with MongoDB/Beanie, LangChain AI, JWT auth.
 

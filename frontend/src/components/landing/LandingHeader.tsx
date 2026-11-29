@@ -18,7 +18,7 @@ export const LandingHeader: React.FC<LandingHeaderProps> = ({ onGetStarted, onSc
             <BookOpen className="w-5 h-5 landing-icon" strokeWidth={1.75} />
           </div>
           <span className="font-serif text-xl tracking-tight landing-heading font-semibold">
-            My Inner Pages
+            Inner Pages
           </span>
         </div>
 

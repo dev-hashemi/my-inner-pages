@@ -1,4 +1,4 @@
-# My Inner Pages - Backend
+# Inner Pages - Backend
 
 FastAPI backend with MongoDB for journaling app with authentication, AI-powered reflections, and real-time AI chat.
 

@@ -15,14 +15,14 @@ class EmailService:
 
     def send_verification_email(self, to_email: str, token: str) -> None:
         verification_link = f"{self.verification_url_base}{token}"
-        subject = "Welcome to My Inner Pages — verify your email"
+        subject = "Welcome to Inner Pages — verify your email"
         html = f"""<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background:#f5f2ed;font-family:Georgia,'Times New Roman',serif;">
   <tr>
     <td align="center" style="padding:48px 16px;">
       <table role="presentation" cellpadding="0" cellspacing="0" width="480" style="background:#ffffff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,0.06);padding:48px 40px;">
         <tr>
           <td style="padding-bottom:8px;text-align:center;">
-            <span style="font-size:28px;font-weight:700;color:#b45309;letter-spacing:-0.5px;">My Inner Pages</span>
+            <span style="font-size:28px;font-weight:700;color:#b45309;letter-spacing:-0.5px;">Inner Pages</span>
           </td>
         </tr>
         <tr>
@@ -56,7 +56,7 @@ class EmailService:
         <tr>
           <td style="padding-top:20px;border-top:1px solid #e8e2d8;text-align:center;">
             <p style="margin:0;font-size:13px;color:#a39688;font-style:italic;">
-              My Inner Pages — a space for your thoughts to unfold
+              Inner Pages — a space for your thoughts to unfold
             </p>
           </td>
         </tr>

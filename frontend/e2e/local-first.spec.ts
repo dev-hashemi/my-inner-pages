@@ -213,7 +213,7 @@ test.describe('Local-first editor regressions', () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByText('Logout').first().click();
     await page.getByRole('dialog', { name: 'Logout' }).getByRole('button', { name: 'Logout', exact: true }).click();
-    await expect(page.getByText('Meet Yourself on the Page')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'Inner Pages', level: 1, exact: true })).toBeVisible({ timeout: 10000 });
 
     // Register & log in as User B in the same browser context
     const emailB = `e2e-lf-b-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@test.com`;

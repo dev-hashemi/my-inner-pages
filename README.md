@@ -1,4 +1,4 @@
-# 📓 Meet Yourself on the Page
+# 📓 Inner Pages
 
 > An AI-powered journaling space for deep self-knowledge and inner clarity.
 
@@ -6,7 +6,7 @@
 
 ## ✨ What Is This?
 
-**Meet Yourself on the Page** is a private journal where you can write, discuss entries with AI, and explore recurring themes grounded in your writing.
+**Inner Pages** is a private journal where you can write, discuss entries with AI, and explore recurring themes grounded in your writing.
 
 Write freely. See yourself more clearly. Grow.
 

@@ -38,7 +38,7 @@ export const AlphaWarningModal: React.FC<AlphaWarningModalProps> = ({
 
         <div className="space-y-3 text-sm text-secondary">
           <p>
-            You're using an early version of <strong className="text-body">My Inner Pages</strong>. Things are still taking shape — you may run into bugs, rough edges, or missing features.
+            You're using an early version of <strong className="text-body">Inner Pages</strong>. Things are still taking shape — you may run into bugs, rough edges, or missing features.
           </p>
           <p>
             Your feedback is incredibly valuable. If something doesn't work as expected, or if you have ideas for improvement, please let us know.

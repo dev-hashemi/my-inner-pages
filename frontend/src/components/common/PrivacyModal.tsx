@@ -55,7 +55,7 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({ isOpen, onClose }) =
           <div className="p-4 rounded-2xl landing-surface border">
             <h4 className="font-serif text-base font-medium landing-heading mb-1">4. Open Source Transparency</h4>
             <p className="text-xs">
-              My Inner Pages is open source software. You can inspect the full backend and frontend codebase directly on{' '}
+              Inner Pages is open source software. You can inspect the full backend and frontend codebase directly on{' '}
               <a
                 href="https://github.com/sali72/my-inner-pages"
                 target="_blank"

@@ -11,7 +11,7 @@ export const LandingFooter: React.FC<LandingFooterProps> = ({ onShowPrivacyModal
       <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
         <div className="flex items-center gap-2">
           <BookOpen className="w-4 h-4 landing-icon" />
-          <span className="font-serif text-sm font-semibold landing-heading">My Inner Pages</span>
+          <span className="font-serif text-sm font-semibold landing-heading">Inner Pages</span>
           <span>&copy; {new Date().getFullYear()}</span>
         </div>
 

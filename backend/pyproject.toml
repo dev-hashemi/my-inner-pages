@@ -1,5 +1,5 @@
 [project]
-name = "my-inner-pages"
+name = "inner-pages"
 version = "0.6.1-alpha"
 description = "AI-boosted Journaling API"
 authors = [

@@ -69,7 +69,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="mb-6 mt-4">
           <h1 className="text-2xl font-serif font-bold text-body flex items-center gap-2">
             <BookOpen className="w-7 h-7" />
-            My Inner Pages
+            Inner Pages
             <span className="text-[10px] font-medium text-accent bg-accent-tint px-1.5 py-0.5 rounded uppercase">Alpha</span>
           </h1>
           <p className="text-sm mt-1 text-muted">

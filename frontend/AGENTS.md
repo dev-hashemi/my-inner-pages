@@ -1,4 +1,4 @@
-# My Inner Pages — Frontend
+# Inner Pages — Frontend
 
 React 18 SPA with TypeScript, Vite, Tailwind CSS, TanStack Query, Playwright.
 
