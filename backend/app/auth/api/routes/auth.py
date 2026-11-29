@@ -104,14 +104,8 @@ async def login(
             ip_address=ip_address,
         )
         
-        cookie_service.set_auth_cookie(response, access_token)
-        cookie_service.set_refresh_cookie(response, refresh_token)
-        cookie_service.set_session_cookie(response)
-        return LoginResponse(
-            access_token=access_token,
-            token_type="bearer",
-            user=UserResponse.from_document(user)
-        )
+        cookie_service.set_session_cookies(response, access_token, refresh_token)
+        return LoginResponse(access_token=access_token, user=UserResponse.from_document(user))
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -148,14 +142,8 @@ async def refresh(
             user_agent=user_agent,
             ip_address=ip_address,
         )
-        cookie_service.set_auth_cookie(response, new_access_token)
-        cookie_service.set_refresh_cookie(response, new_refresh_token)
-        cookie_service.set_session_cookie(response)
-        return LoginResponse(
-            access_token=new_access_token,
-            token_type="bearer",
-            user=UserResponse.from_document(user),
-        )
+        cookie_service.set_session_cookies(response, new_access_token, new_refresh_token)
+        return LoginResponse(access_token=new_access_token, user=UserResponse.from_document(user))
     except ValueError as e:
         cookie_service.clear_all_cookies(response)
         raise HTTPException(

@@ -1,21 +1,12 @@
-from pathlib import Path
+from pydantic_settings import SettingsConfigDict
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
-
-# Single .env lives at the repo root, not in backend/
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+from app.core.config import EnvironmentSettings
 
 
-class MemoryModuleConfig(BaseSettings):
+class MemoryModuleConfig(EnvironmentSettings):
     """Memory module specific configuration, loadable from environment variables."""
 
-    model_config = SettingsConfigDict(
-        env_file=_REPO_ROOT / ".env",
-        env_file_encoding="utf-8",
-        case_sensitive=False,
-        extra="ignore",
-        env_prefix="MEMORY_",
-    )
+    model_config = SettingsConfigDict(env_prefix="MEMORY_")
 
     max_context_limit: int = 50
 

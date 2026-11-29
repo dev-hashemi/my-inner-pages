@@ -8,6 +8,7 @@ from pymongo.errors import PyMongoError, DuplicateKeyError
 from app.auth.db.models import User
 from app.core.exceptions import RepositoryException, DuplicateDocumentException
 from app.core.logging import get_logger
+from app.core.repository import repository_errors
 
 logger = get_logger(__name__)
 
@@ -48,117 +49,67 @@ class UserRepository:
         self,
         email: str,
     ) -> Optional[User]:
-        try:
+        with repository_errors(logger, "user_find_by_email_failed", "find user by email", email=email):
             return await self.model.find_one({"email": email.lower()})
-        except PyMongoError as e:
-            logger.error("user_find_by_email_failed", error=str(e), email=email)
-            raise RepositoryException(
-                f"Failed to find user by email: {str(e)}",
-                details={"email": email, "error": str(e)}
-            )
 
     async def find_by_google_id(
         self,
         google_id: str,
     ) -> Optional[User]:
-        try:
+        with repository_errors(
+            logger, "user_find_by_google_id_failed", "find user by google_id", google_id=google_id
+        ):
             return await self.model.find_one({"google_id": google_id})
-        except PyMongoError as e:
-            logger.error("user_find_by_google_id_failed", error=str(e), google_id=google_id)
-            raise RepositoryException(
-                f"Failed to find user by google_id: {str(e)}",
-                details={"google_id": google_id, "error": str(e)}
-            )
+
+    async def _set_fields(self, user_id: PydanticObjectId, **fields: object) -> Optional[User]:
+        """Update account fields and return the saved document."""
+        return await self.model.find_one({"_id": user_id}).update(
+            {"$set": {**fields, "updated_at": datetime.now(timezone.utc)}},
+            response_type=UpdateResponse.NEW_DOCUMENT,
+        )
 
     async def link_google_account(
         self,
         user_id: PydanticObjectId,
         google_id: str,
     ) -> Optional[User]:
-        try:
-            user = await self.model.find_one({"_id": user_id}).update(
-                {"$set": {
-                    "google_id": google_id,
-                    "is_verified": True,
-                    "updated_at": datetime.now(timezone.utc),
-                }},
-                response_type=UpdateResponse.NEW_DOCUMENT,
-            )
+        with repository_errors(
+            logger, "google_account_link_failed", "link Google account", user_id=str(user_id)
+        ):
+            user = await self._set_fields(user_id, google_id=google_id, is_verified=True)
             if user:
                 logger.info("google_account_linked", user_id=str(user_id), google_id=google_id)
             return user
-        except PyMongoError as e:
-            logger.error("google_account_link_failed", error=str(e), user_id=str(user_id))
-            raise RepositoryException(
-                f"Failed to link Google account: {str(e)}",
-                details={"user_id": str(user_id), "error": str(e)}
-            )
-
-    async def mark_verified(
-        self,
-        user_id: PydanticObjectId,
-    ) -> Optional[User]:
-        try:
-            user = await self.model.find_one({"_id": user_id}).update(
-                {"$set": {
-                    "is_verified": True,
-                    "verification_token": None,
-                    "verification_token_expires_at": None,
-                    "updated_at": datetime.now(timezone.utc),
-                }},
-                response_type=UpdateResponse.NEW_DOCUMENT,
-            )
-            if user:
-                logger.info("user_marked_verified", user_id=str(user_id))
-            return user
-        except PyMongoError as e:
-            logger.error("user_mark_verified_failed", error=str(e), user_id=str(user_id))
-            raise RepositoryException(
-                f"Failed to mark user verified: {str(e)}",
-                details={"user_id": str(user_id), "error": str(e)}
-            )
 
     async def find_by_id(
         self,
         user_id: PydanticObjectId,
     ) -> Optional[User]:
-        try:
+        with repository_errors(
+            logger, "user_find_by_id_failed", "find user by ID", user_id=str(user_id)
+        ):
             return await self.model.find_one({"_id": user_id})
-        except PyMongoError as e:
-            logger.error("user_find_by_id_failed", error=str(e), user_id=str(user_id))
-            raise RepositoryException(
-                f"Failed to find user by ID: {str(e)}",
-                details={"user_id": str(user_id), "error": str(e)}
-            )
 
     async def update_password(
         self,
         user_id: PydanticObjectId,
         hashed_password: Optional[str],
     ) -> Optional[User]:
-        try:
-            user = await self.model.find_one({"_id": user_id}).update(
-                {"$set": {
-                    "hashed_password": hashed_password,
-                    "updated_at": datetime.now(timezone.utc),
-                }},
-                response_type=UpdateResponse.NEW_DOCUMENT,
-            )
+        with repository_errors(
+            logger, "user_password_update_failed", "update password", user_id=str(user_id)
+        ):
+            user = await self._set_fields(user_id, hashed_password=hashed_password)
             if user:
                 logger.info("user_password_updated", user_id=str(user_id))
             return user
-        except PyMongoError as e:
-            logger.error("user_password_update_failed", error=str(e), user_id=str(user_id))
-            raise RepositoryException(
-                f"Failed to update password: {str(e)}",
-                details={"user_id": str(user_id), "error": str(e)}
-            )
 
     async def update_last_login(
         self,
         user_id: PydanticObjectId,
     ) -> bool:
-        try:
+        with repository_errors(
+            logger, "user_last_login_update_failed", "update last login", user_id=str(user_id)
+        ):
             res = await self.model.find_one({"_id": user_id}).update(
                 {
                     "$set": {"last_login": datetime.now(timezone.utc)},
@@ -167,32 +118,19 @@ class UserRepository:
             )
             logger.debug("user_last_login_updated", user_id=str(user_id))
             return res is not None
-        except PyMongoError as e:
-            logger.error("user_last_login_update_failed", error=str(e), user_id=str(user_id))
-            raise RepositoryException(
-                f"Failed to update last login: {str(e)}",
-                details={"user_id": str(user_id), "error": str(e)}
-            )
 
     async def update_preferences(
         self,
         user_id: PydanticObjectId,
         preferences: dict,
     ) -> Optional[User]:
-        try:
-            user = await self.model.find_one({"_id": user_id}).update(
-                {"$set": {"preferences": preferences, "updated_at": datetime.now(timezone.utc)}},
-                response_type=UpdateResponse.NEW_DOCUMENT,
-            )
+        with repository_errors(
+            logger, "user_preferences_update_failed", "update preferences", user_id=str(user_id)
+        ):
+            user = await self._set_fields(user_id, preferences=preferences)
             if user:
                 logger.info("user_preferences_updated", user_id=str(user_id))
             return user
-        except PyMongoError as e:
-            logger.error("user_preferences_update_failed", error=str(e), user_id=str(user_id))
-            raise RepositoryException(
-                f"Failed to update preferences: {str(e)}",
-                details={"user_id": str(user_id), "error": str(e)}
-            )
 
     async def email_exists(
         self,
@@ -207,13 +145,10 @@ class UserRepository:
         expires_in_hours: int = 24,
     ) -> tuple[str, User]:
         token = secrets.token_urlsafe(32)
-        user = await self.model.find_one({"_id": user_id}).update(
-            {"$set": {
-                "verification_token": token,
-                "verification_token_expires_at": datetime.now(timezone.utc) + timedelta(hours=expires_in_hours),
-                "updated_at": datetime.now(timezone.utc),
-            }},
-            response_type=UpdateResponse.NEW_DOCUMENT,
+        user = await self._set_fields(
+            user_id,
+            verification_token=token,
+            verification_token_expires_at=datetime.now(timezone.utc) + timedelta(hours=expires_in_hours),
         )
         if not user:
             raise ValueError("User not found")
@@ -223,25 +158,13 @@ class UserRepository:
         self,
         token: str,
     ) -> Optional[User]:
-        try:
+        with repository_errors(logger, "user_find_by_token_failed", "find user by verification token"):
             return await self.model.find_one({"verification_token": token})
-        except PyMongoError as e:
-            logger.error("user_find_by_token_failed", error=str(e))
-            raise RepositoryException(
-                f"Failed to find user by verification token: {str(e)}",
-                details={"error": str(e)}
-            )
 
     async def clear_verification_token(
         self,
         user_id: PydanticObjectId,
     ) -> Optional[User]:
-        return await self.model.find_one({"_id": user_id}).update(
-            {"$set": {
-                "verification_token": None,
-                "verification_token_expires_at": None,
-                "is_verified": True,
-                "updated_at": datetime.now(timezone.utc),
-            }},
-            response_type=UpdateResponse.NEW_DOCUMENT,
+        return await self._set_fields(
+            user_id, verification_token=None, verification_token_expires_at=None, is_verified=True
         )

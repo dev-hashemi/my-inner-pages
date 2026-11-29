@@ -3,11 +3,10 @@ from typing import Optional
 from beanie import PydanticObjectId
 from beanie.odm.queries.update import UpdateResponse
 from pydantic import ValidationError
-from pymongo.errors import PyMongoError
 
 from app.chat.db.models import Chat, ChatMessage
-from app.core.exceptions import RepositoryException, DocumentNotFoundException
 from app.core.logging import get_logger
+from app.core.repository import repository_errors
 
 logger = get_logger(__name__)
 
@@ -22,7 +21,7 @@ class ChatRepository:
         title: str = "",
         linked_entry_id: Optional[str] = None,
     ) -> Chat:
-        try:
+        with repository_errors(logger, "chat_create_failed", "create chat", user_id=user_id):
             chat = Chat(
                 user_id=user_id,
                 title=title,
@@ -31,27 +30,15 @@ class ChatRepository:
             await chat.insert()
             logger.info("chat_created", chat_id=str(chat.id), user_id=user_id)
             return chat
-        except PyMongoError as e:
-            logger.error("chat_create_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to create chat: {str(e)}",
-                details={"user_id": user_id, "error": str(e)},
-            )
 
     async def find_by_id(
         self,
         chat_id: PydanticObjectId,
         user_id: str,
     ) -> Optional[Chat]:
-        try:
+        with repository_errors(logger, "chat_find_failed", "find chat", chat_id=str(chat_id)):
             return await self.model.find_one(
                 {"_id": chat_id, "user_id": user_id}
-            )
-        except PyMongoError as e:
-            logger.error("chat_find_failed", error=str(e), chat_id=str(chat_id))
-            raise RepositoryException(
-                f"Failed to find chat: {str(e)}",
-                details={"chat_id": str(chat_id), "error": str(e)},
             )
 
     async def find_all_by_user(
@@ -60,18 +47,12 @@ class ChatRepository:
         skip: int = 0,
         limit: int = 50,
     ) -> list[Chat]:
-        try:
+        with repository_errors(logger, "chat_list_failed", "list chats", user_id=user_id):
             collection = self.model.get_motor_collection()
             cursor = collection.find({"user_id": user_id}).sort(
                 "updated_at", -1
             ).skip(skip).limit(limit)
             raw_docs = await cursor.to_list()
-        except PyMongoError as e:
-            logger.error("chat_list_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to list chats: {str(e)}",
-                details={"user_id": user_id, "error": str(e)},
-            )
 
         chats: list[Chat] = []
         for doc in raw_docs:
@@ -90,16 +71,10 @@ class ChatRepository:
         self,
         user_id: str,
     ) -> int:
-        try:
+        with repository_errors(logger, "chat_count_failed", "count chats", user_id=user_id):
             return await self.model.find(
                 {"user_id": user_id}
             ).count()
-        except PyMongoError as e:
-            logger.error("chat_count_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to count chats: {str(e)}",
-                details={"user_id": user_id, "error": str(e)},
-            )
 
     async def append_message(
         self,
@@ -108,7 +83,7 @@ class ChatRepository:
         role: str,
         content: str,
     ) -> Optional[Chat]:
-        try:
+        with repository_errors(logger, "chat_append_failed", "append message", chat_id=str(chat_id)):
             message = ChatMessage(role=role, content=content)
             chat = await self.model.find_one(
                 {"_id": chat_id, "user_id": user_id}
@@ -126,16 +101,6 @@ class ChatRepository:
                 content_length=len(content),
             )
             return chat
-        except PyMongoError as e:
-            logger.error(
-                "chat_append_failed",
-                error=str(e),
-                chat_id=str(chat_id),
-            )
-            raise RepositoryException(
-                f"Failed to append message: {str(e)}",
-                details={"chat_id": str(chat_id), "error": str(e)},
-            )
 
     async def truncate_messages(
         self,
@@ -143,7 +108,9 @@ class ChatRepository:
         user_id: str,
         keep_count: int,
     ) -> Optional[Chat]:
-        try:
+        with repository_errors(
+            logger, "chat_truncate_failed", "truncate chat messages", chat_id=str(chat_id)
+        ):
             chat = await self.model.find_one(
                 {"_id": chat_id, "user_id": user_id}
             ).update(
@@ -159,16 +126,6 @@ class ChatRepository:
                 kept=keep_count,
             )
             return chat
-        except PyMongoError as e:
-            logger.error(
-                "chat_truncate_failed",
-                error=str(e),
-                chat_id=str(chat_id),
-            )
-            raise RepositoryException(
-                f"Failed to truncate chat messages: {str(e)}",
-                details={"chat_id": str(chat_id), "error": str(e)},
-            )
 
     async def update_title(
         self,
@@ -176,7 +133,9 @@ class ChatRepository:
         user_id: str,
         title: str,
     ) -> Optional[Chat]:
-        try:
+        with repository_errors(
+            logger, "chat_title_update_failed", "update chat title", chat_id=str(chat_id)
+        ):
             chat = await self.model.find_one(
                 {"_id": chat_id, "user_id": user_id}
             ).update(
@@ -186,21 +145,13 @@ class ChatRepository:
             if chat:
                 logger.info("chat_title_updated", chat_id=str(chat_id))
             return chat
-        except PyMongoError as e:
-            logger.error(
-                "chat_title_update_failed", error=str(e), chat_id=str(chat_id)
-            )
-            raise RepositoryException(
-                f"Failed to update chat title: {str(e)}",
-                details={"chat_id": str(chat_id), "error": str(e)},
-            )
 
     async def delete(
         self,
         chat_id: PydanticObjectId,
         user_id: str,
     ) -> bool:
-        try:
+        with repository_errors(logger, "chat_delete_failed", "delete chat", chat_id=str(chat_id)):
             res = await self.model.find_one(
                 {"_id": chat_id, "user_id": user_id}
             ).delete()
@@ -208,11 +159,3 @@ class ChatRepository:
                 logger.info("chat_deleted", chat_id=str(chat_id), user_id=user_id)
                 return True
             return False
-        except PyMongoError as e:
-            logger.error(
-                "chat_delete_failed", error=str(e), chat_id=str(chat_id)
-            )
-            raise RepositoryException(
-                f"Failed to delete chat: {str(e)}",
-                details={"chat_id": str(chat_id), "error": str(e)},
-            )

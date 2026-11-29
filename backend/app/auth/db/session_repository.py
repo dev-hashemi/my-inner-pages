@@ -73,15 +73,6 @@ class SessionRepository:
         )
         return getattr(result, "modified_count", 0)
 
-    async def revoke_all_user_tokens(
-        self,
-        user_id: PydanticObjectId,
-    ) -> int:
-        result = await RefreshToken.find({"user_id": user_id}).update(
-            {"$set": {"is_revoked": True}}
-        )
-        return getattr(result, "modified_count", 0)
-
     async def find_active_sessions_by_user(
         self,
         user_id: PydanticObjectId,

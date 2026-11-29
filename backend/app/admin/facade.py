@@ -97,7 +97,7 @@ class AdminStatsFacade:
             User.find(User.google_id == None).count(),  # noqa: E711
             User.find(User.is_verified == True).count(),  # noqa: E712
             User.find(User.is_verified == False, User.created_at <= d24h_ago).count(),  # noqa: E712
-            self._get_daily_signups(days, current_period_start, now),
+            self._get_daily_signups(days, current_period_start),
             User.find(User.last_login >= d7d_ago).count(),
             User.find(User.last_login >= d30d_ago).count(),
             User.find(User.login_count > 1).count(),
@@ -182,18 +182,13 @@ class AdminStatsFacade:
         user_ids = [str(u["_id"]) for u in users_raw]
 
         # Concurrently fetch activity counts for users on this page
-        j_pipeline = [
+        counts_by_user = [
             {"$match": {"user_id": {"$in": user_ids}}},
             {"$group": {"_id": "$user_id", "count": {"$sum": 1}}},
         ]
-        c_pipeline = [
-            {"$match": {"user_id": {"$in": user_ids}}},
-            {"$group": {"_id": "$user_id", "count": {"$sum": 1}}},
-        ]
-
         j_results, c_results = await asyncio.gather(
-            collection_journals.aggregate(j_pipeline).to_list(length=len(user_ids)),
-            collection_chats.aggregate(c_pipeline).to_list(length=len(user_ids)),
+            collection_journals.aggregate(counts_by_user).to_list(length=len(user_ids)),
+            collection_chats.aggregate(counts_by_user).to_list(length=len(user_ids)),
         )
 
         j_map = {r["_id"]: r["count"] for r in j_results}
@@ -282,7 +277,7 @@ class AdminStatsFacade:
         await user.delete()
 
     async def _get_daily_signups(
-        self, days: int, start_date: datetime, end_date: datetime
+        self, days: int, start_date: datetime
     ) -> List[DailySignup]:
         """Aggregate daily signups for the selected period and pad missing days."""
         collection = User.get_motor_collection()

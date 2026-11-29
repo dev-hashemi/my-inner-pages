@@ -44,20 +44,3 @@ class UserModelRepository:
                 f"Failed to upsert user model: {str(e)}",
                 details={"user_id": user_model.user_id}
             )
-
-    async def delete_by_user_id(
-        self,
-        user_id: str,
-    ) -> bool:
-        try:
-            res = await self.model.find({"user_id": user_id}).delete()
-            if res and res.deleted_count > 0:
-                logger.info("user_model_deleted", user_id=user_id)
-                return True
-            return False
-        except Exception as e:
-            logger.error("user_model_delete_failed", user_id=user_id, error=str(e))
-            raise RepositoryException(
-                f"Failed to delete user model: {str(e)}",
-                details={"user_id": user_id}
-            )

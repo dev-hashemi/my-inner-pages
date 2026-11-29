@@ -1,19 +1,9 @@
-from pathlib import Path
-
-from pydantic_settings import BaseSettings, SettingsConfigDict
-
-_REPO_ROOT = Path(__file__).resolve().parents[3]
+from app.core.config import EnvironmentSettings
 
 
-class AuthModuleConfig(BaseSettings):
+class AuthModuleConfig(EnvironmentSettings):
     """Auth module specific configuration."""
 
-    model_config = SettingsConfigDict(
-        env_file=_REPO_ROOT / ".env",
-        env_file_encoding="utf-8",
-        extra="ignore",
-    )
-    
     # JWT settings
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15  # 15 minutes (short-lived access token)

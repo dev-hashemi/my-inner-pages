@@ -5,11 +5,7 @@ from app.chat.db.models import Chat
 from app.chat.db.repository import ChatRepository
 from app.chat.history_manager import ChatHistoryManager
 from app.core.exceptions import DocumentNotFoundException
-from app.core.logging import get_logger
 from app.core.validators import validate_object_id
-
-logger = get_logger(__name__)
-
 
 class ChatPersistenceFacade:
     def __init__(
@@ -41,31 +37,6 @@ class ChatPersistenceFacade:
             linked_entry_id=linked_entry_id,
         )
 
-    async def get_or_create_chat(
-        self,
-        user_id: str,
-        chat_id: Optional[str] = None,
-        linked_entry_id: Optional[str] = None,
-    ) -> tuple[Chat, list[dict]]:
-        if chat_id:
-            try:
-                obj_id = validate_object_id(chat_id, "chat_id")
-                chat = await self.repository.find_by_id(obj_id, user_id)
-                if chat:
-                    history = self.history_manager.prepare_for_context(chat.messages)
-                    logger.info(
-                        "chat_loaded",
-                        chat_id=chat_id,
-                        message_count=len(chat.messages),
-                    )
-                    return chat, history
-            except Exception:
-                logger.warning("chat_id_invalid_or_not_found", chat_id=chat_id)
-
-        chat = await self.create_chat(user_id, linked_entry_id)
-        logger.info("chat_created_fresh", chat_id=str(chat.id), user_id=user_id)
-        return chat, []
-
     async def append_message(
         self,
         chat_id: str,
@@ -91,16 +62,6 @@ class ChatPersistenceFacade:
     ) -> Optional[Chat]:
         obj_id = validate_object_id(chat_id, "chat_id")
         return await self.repository.find_by_id(obj_id, user_id)
-
-    async def get_history_for_context(
-        self,
-        chat_id: str,
-        user_id: str,
-    ) -> list[dict]:
-        chat = await self.get_chat(chat_id, user_id)
-        if not chat:
-            return []
-        return self.history_manager.prepare_for_context(chat.messages)
 
     async def list_chats(
         self,

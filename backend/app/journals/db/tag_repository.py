@@ -1,21 +1,18 @@
-from datetime import datetime, timezone
 import re
+from datetime import datetime, timezone
 from typing import Optional
+
 from pymongo import UpdateOne
-from pymongo.errors import PyMongoError
 
-from app.journals.db.tag_model import Tag
-from app.journals.db.models import Journal
-from app.core.exceptions import RepositoryException
 from app.core.logging import get_logger
-
-
+from app.core.repository import repository_errors
+from app.journals.db.models import Journal
+from app.journals.db.tag_model import Tag
 from app.journals.utils.tiptap_parser import (
+    extract_text_from_tiptap_json,
     replace_hashtag_in_text,
     replace_hashtag_in_tiptap_json,
-    extract_text_from_tiptap_json,
 )
-
 
 logger = get_logger(__name__)
 
@@ -27,7 +24,7 @@ class TagRepository:
     async def upsert_tags(self, user_id: str, tags: list[str]) -> None:
         if not tags:
             return
-        try:
+        with repository_errors(logger, "tag_upsert_failed", "upsert tags", user_id=user_id):
             now = datetime.now(timezone.utc)
             ops = [
                 UpdateOne(
@@ -41,17 +38,11 @@ class TagRepository:
                 for name in tags
             ]
             await self.model.get_motor_collection().bulk_write(ops, ordered=False)
-        except PyMongoError as e:
-            logger.error("tag_upsert_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to upsert tags: {str(e)}",
-                details={"user_id": user_id, "error": str(e)},
-            )
 
     async def remove_tags(self, user_id: str, tags: list[str]) -> None:
         if not tags:
             return
-        try:
+        with repository_errors(logger, "tag_remove_failed", "remove tags", user_id=user_id):
             collection = self.model.get_motor_collection()
             ops = [
                 UpdateOne(
@@ -63,12 +54,6 @@ class TagRepository:
             await collection.bulk_write(ops, ordered=False)
             await collection.delete_many(
                 {"user_id": user_id, "name": {"$in": tags}, "usage_count": {"$lte": 0}}
-            )
-        except PyMongoError as e:
-            logger.error("tag_remove_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to remove tags: {str(e)}",
-                details={"user_id": user_id, "error": str(e)},
             )
 
     async def replace_tags(
@@ -91,7 +76,7 @@ class TagRepository:
         query: Optional[str] = None,
         limit: int = 50,
     ) -> list[Tag]:
-        try:
+        with repository_errors(logger, "tag_list_failed", "list tags", user_id=user_id):
             filter_dict: dict = {"user_id": user_id}
             if query:
                 escaped = re.escape(query)
@@ -102,25 +87,13 @@ class TagRepository:
                 .limit(limit)
                 .to_list()
             )
-        except PyMongoError as e:
-            logger.error("tag_list_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to list tags: {str(e)}",
-                details={"user_id": user_id, "error": str(e)},
-            )
 
     async def get_all_tags(self, user_id: str) -> list[Tag]:
-        try:
+        with repository_errors(logger, "tag_get_all_failed", "get all tags", user_id=user_id):
             return await (
                 self.model.find({"user_id": user_id})
                 .sort("name")
                 .to_list()
-            )
-        except PyMongoError as e:
-            logger.error("tag_get_all_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to get all tags: {str(e)}",
-                details={"user_id": user_id, "error": str(e)},
             )
 
     async def rename_tag(self, user_id: str, old_name: str, new_name: str) -> None:
@@ -131,7 +104,7 @@ class TagRepository:
         if old_norm == new_norm:
             return
 
-        try:
+        with repository_errors(logger, "tag_rename_failed", "rename tag", user_id=user_id):
             tag_doc = await self.model.find_one(
                 {"user_id": user_id, "name": old_norm}
             )
@@ -151,48 +124,12 @@ class TagRepository:
                 tag_doc.name = new_norm
                 await tag_doc.save()
 
-            escaped_old = re.escape(old_norm)
-            journals = await Journal.find({
-                "user_id": user_id,
-                "$or": [
-                    {"tags": old_norm},
-                    {"content_text": {"$regex": rf"#{escaped_old}\b", "$options": "i"}},
-                ]
-            }).to_list()
-
-            for j in journals:
-                updated = False
-                if old_norm in j.tags:
-                    new_tags = [new_norm if t == old_norm else t for t in j.tags]
-                    j.tags = list(dict.fromkeys(new_tags))
-                    updated = True
-
-                if j.content_json and re.search(rf"#{escaped_old}\b", extract_text_from_tiptap_json(j.content_json), re.IGNORECASE):
-                    j.content_json = replace_hashtag_in_tiptap_json(j.content_json, old_norm, new_norm)
-                    j.content_text = extract_text_from_tiptap_json(j.content_json)
-                    j.word_count = len(j.content_text.split())
-                    updated = True
-                elif j.content_text and re.search(rf"#{escaped_old}\b", j.content_text, re.IGNORECASE):
-                    j.content_text = replace_hashtag_in_text(j.content_text, old_norm, new_norm)
-                    j.word_count = len(j.content_text.split())
-                    updated = True
-
-                if updated:
-                    await j.save()
-
-        except ValueError:
-            raise
-        except PyMongoError as e:
-            logger.error("tag_rename_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to rename tag: {str(e)}",
-                details={"user_id": user_id, "error": str(e)},
-            )
+            await self._update_journal_tags(user_id, old_norm, new_norm)
 
     async def update_tag(
         self, user_id: str, name: str, color: Optional[str] = None,
     ) -> Optional[Tag]:
-        try:
+        with repository_errors(logger, "tag_update_failed", "update tag", user_id=user_id):
             normalized = name.strip().lower()
             tag = await self.model.find_one({"user_id": user_id, "name": normalized})
             if not tag:
@@ -201,56 +138,51 @@ class TagRepository:
                 tag.color = color
             await tag.save()
             return tag
-        except PyMongoError as e:
-            logger.error("tag_update_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to update tag: {str(e)}",
-                details={"user_id": user_id, "error": str(e)},
-            )
 
     async def delete_tag(self, user_id: str, name: str) -> None:
         norm = name.strip().lower()
         if not norm:
             return
-        try:
+        with repository_errors(logger, "tag_delete_failed", "delete tag", user_id=user_id):
             tag_doc = await self.model.find_one(
                 {"user_id": user_id, "name": norm}
             )
             if tag_doc:
                 await tag_doc.delete()
 
-            escaped_name = re.escape(norm)
-            journals = await Journal.find({
-                "user_id": user_id,
-                "$or": [
-                    {"tags": norm},
-                    {"content_text": {"$regex": rf"#{escaped_name}\b", "$options": "i"}},
-                ]
-            }).to_list()
+            await self._update_journal_tags(user_id, norm, None)
 
-            for j in journals:
-                updated = False
-                if norm in j.tags:
-                    j.tags = [t for t in j.tags if t != norm]
-                    updated = True
+    async def _update_journal_tags(
+        self, user_id: str, old_name: str, new_name: Optional[str]
+    ) -> None:
+        """Apply a rename or removal to tag lists, rich text and legacy plain text."""
+        hashtag = re.compile(rf"#{re.escape(old_name)}\b", re.IGNORECASE)
+        journals = await Journal.find({
+            "user_id": user_id,
+            "$or": [
+                {"tags": old_name},
+                {"content_text": {"$regex": hashtag.pattern, "$options": "i"}},
+            ],
+        }).to_list()
 
-                if j.content_json and re.search(rf"#{escaped_name}\b", extract_text_from_tiptap_json(j.content_json), re.IGNORECASE):
-                    j.content_json = replace_hashtag_in_tiptap_json(j.content_json, norm, None)
-                    j.content_text = extract_text_from_tiptap_json(j.content_json)
-                    j.word_count = len(j.content_text.split())
-                    updated = True
-                elif j.content_text and re.search(rf"#{escaped_name}\b", j.content_text, re.IGNORECASE):
-                    j.content_text = replace_hashtag_in_text(j.content_text, norm, None)
-                    j.word_count = len(j.content_text.split())
-                    updated = True
+        for journal in journals:
+            has_tag = old_name in journal.tags
+            if has_tag:
+                if new_name is None:
+                    journal.tags = [tag for tag in journal.tags if tag != old_name]
+                else:
+                    renamed = [new_name if tag == old_name else tag for tag in journal.tags]
+                    journal.tags = list(dict.fromkeys(renamed))
 
-                if updated:
-                    await j.save()
+            content_text = None
+            if journal.content_json and hashtag.search(extract_text_from_tiptap_json(journal.content_json)):
+                journal.content_json = replace_hashtag_in_tiptap_json(journal.content_json, old_name, new_name)
+                content_text = extract_text_from_tiptap_json(journal.content_json)
+            elif journal.content_text and hashtag.search(journal.content_text):
+                content_text = replace_hashtag_in_text(journal.content_text, old_name, new_name)
 
-        except PyMongoError as e:
-            logger.error("tag_delete_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to delete tag: {str(e)}",
-                details={"user_id": user_id, "error": str(e)},
-            )
-
+            if content_text is not None:
+                journal.content_text = content_text
+                journal.word_count = len(content_text.split())
+            if has_tag or content_text is not None:
+                await journal.save()

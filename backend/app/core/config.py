@@ -2,21 +2,23 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Repo root is 3 parents up: backend/app/core/config.py -> backend/app/core -> backend/app -> backend -> root
-_REPO_ROOT = Path(__file__).resolve().parents[3]
 
-
-class Settings(BaseSettings):
-    """Application settings loaded from environment variables."""
+class EnvironmentSettings(BaseSettings):
+    """Shared environment-file policy for the application and its modules."""
 
     model_config = SettingsConfigDict(
-        env_file=_REPO_ROOT / ".env",
+        env_file=Path(__file__).resolve().parents[3] / ".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
-        frozen=True
     )
-    
+
+
+class Settings(EnvironmentSettings):
+    """Application settings loaded from environment variables."""
+
+    model_config = SettingsConfigDict(frozen=True)
+
     # MongoDB Configuration
     mongo_url: str = "mongodb://localhost:27017"
     database_name: str = "journaling_app"

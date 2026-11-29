@@ -116,9 +116,7 @@ async def google_callback(
 
         # 6 – Set cookies + redirect
         redirect = RedirectResponse(url=settings.frontend_url)
-        cookie_service.set_auth_cookie(redirect, access_token)
-        cookie_service.set_refresh_cookie(redirect, refresh_token)
-        cookie_service.set_session_cookie(redirect)
+        cookie_service.set_session_cookies(redirect, access_token, refresh_token)
         return redirect
 
     except HTTPException:

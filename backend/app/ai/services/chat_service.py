@@ -52,7 +52,7 @@ class ChatService:
         system_prompt: str,
         user_message: str,
         history: list[dict],
-    ) -> AsyncGenerator[dict, None]:
+    ) -> AsyncGenerator[str, None]:
         prompt = format_conversation_prompt(user_message, history)
 
         async for token in self.llm_client.generate_stream(
@@ -61,6 +61,4 @@ class ChatService:
             max_tokens=self.config.chat_max_tokens,
             temperature=self.config.chat_temperature,
         ):
-            yield {"type": "token", "content": token}
-
-        yield {"type": "done", "content": ""}
+            yield token

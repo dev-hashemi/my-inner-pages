@@ -1,12 +1,13 @@
-from typing import Optional, Dict, Any
+import re
 from datetime import datetime
-from beanie import PydanticObjectId
+from typing import Any, Dict, Optional
 
 from app.ai.rumination import compute_rumination_index
+from app.core.validators import validate_object_id
+from app.journals.config import JournalModuleConfig
 from app.journals.db.models import Journal
 from app.journals.db.repository import JournalRepository
 from app.journals.db.tag_repository import TagRepository
-from app.journals.config import JournalModuleConfig
 from app.journals.utils.tiptap_parser import extract_text_from_tiptap_json
 
 
@@ -34,17 +35,10 @@ class JournalFacade:
         tags: Optional[list[str]] = None,
         created_at: Optional[datetime] = None,
     ) -> Journal:
-        if title is not None:
-            title = " ".join(title.split())
-            if title:
-                self._validate_title(title)
+        title = self._normalize_title(title)
 
-        content_text = extract_text_from_tiptap_json(content_json)
-        self._validate_content(content_text)
-
+        content_text, word_count, rumination_index = self._analyze_content(content_json)
         normalized_tags = self._normalize_tags(tags or [])
-        rumination_index = compute_rumination_index(content_text)
-        word_count = len(content_text.split())
 
         journal = await self.repository.create(
             user_id=user_id,
@@ -63,8 +57,6 @@ class JournalFacade:
         return journal
 
     async def get_journal(self, journal_id: str, user_id: str) -> Optional[Journal]:
-        from app.core.validators import validate_object_id
-
         obj_id = validate_object_id(journal_id, "journal_id")
         return await self.repository.find_by_id(obj_id, user_id)
 
@@ -81,7 +73,7 @@ class JournalFacade:
         page_size = min(page_size, self.config.max_page_size)
         page_size = max(1, page_size)
 
-        journals, next_cursor = await self.repository.find_all_by_user(
+        return await self.repository.find_all_by_user(
             user_id,
             cursor=cursor,
             limit=page_size,
@@ -90,8 +82,6 @@ class JournalFacade:
             q=q,
             sort=sort,
         )
-
-        return journals, next_cursor
 
     async def update_journal(
         self,
@@ -102,24 +92,14 @@ class JournalFacade:
         tags: Optional[list[str]] = None,
         created_at: Optional[datetime] = None,
     ) -> Optional[Journal]:
-        from app.core.validators import validate_object_id
-
         obj_id = validate_object_id(journal_id, "journal_id")
 
-        if title is not None:
-            title = " ".join(title.split())
-            if title:
-                self._validate_title(title)
+        title = self._normalize_title(title)
 
-        content_text: Optional[str] = None
-        word_count: Optional[int] = None
-        rumination_index: Optional[float] = None
-
-        if content_json is not None:
-            content_text = extract_text_from_tiptap_json(content_json)
-            self._validate_content(content_text)
-            word_count = len(content_text.split())
-            rumination_index = compute_rumination_index(content_text)
+        if content_json is None:
+            content_text = word_count = rumination_index = None
+        else:
+            content_text, word_count, rumination_index = self._analyze_content(content_json)
 
         old_tags: list[str] = []
         if tags is not None:
@@ -146,34 +126,34 @@ class JournalFacade:
         return journal
 
     async def delete_journal(self, journal_id: str, user_id: str) -> bool:
-        from app.core.validators import validate_object_id
-
         obj_id = validate_object_id(journal_id, "journal_id")
 
         journal = await self.repository.find_by_id(obj_id, user_id)
-        if not journal:
-            return await self.repository.delete(obj_id, user_id)
-
-        tags_to_remove = list(journal.tags)
         deleted = await self.repository.delete(obj_id, user_id)
-        if deleted and tags_to_remove:
-            await self.tag_repository.remove_tags(user_id, tags_to_remove)
+        if deleted and journal and journal.tags:
+            await self.tag_repository.remove_tags(user_id, journal.tags)
         return deleted
 
-    def _validate_title(self, title: str) -> None:
-        if len(title) > self.config.max_title_length:
+    def _normalize_title(self, title: Optional[str]) -> Optional[str]:
+        if title is None:
+            return None
+        title = " ".join(title.split())
+        if title and len(title) > self.config.max_title_length:
             raise ValueError(f"Title cannot exceed {self.config.max_title_length} characters")
+        return title
 
-    def _validate_content(self, content: str) -> None:
-        if len(content) > self.config.max_content_length:
+    def _analyze_content(self, content_json: Dict[str, Any]) -> tuple[str, int, Optional[float]]:
+        """Derive all stored text metrics from the same rich-text document."""
+        text = extract_text_from_tiptap_json(content_json)
+        if len(text) > self.config.max_content_length:
             raise ValueError(f"Content cannot exceed {self.config.max_content_length} characters")
+        return text, len(text.split()), compute_rumination_index(text)
 
     def _validate_tag_names(self, tags: list[str]) -> None:
         if len(tags) > self.config.max_tags_per_journal:
             raise ValueError(
                 f"Maximum {self.config.max_tags_per_journal} tags allowed per journal"
             )
-        import re
         for tag in tags:
             if len(tag) > self.config.max_tag_length:
                 raise ValueError(

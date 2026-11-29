@@ -136,15 +136,13 @@ class ChatFacade:
         aborted = False
 
         try:
-            async for event in self._chat_service.chat_stream(
+            async for token in self._chat_service.chat_stream(
                 system_prompt=system_prompt,
                 user_message=content,
                 history=running_history,
             ):
-                if event.get("type") == "token":
-                    token_text = event.get("content", "")
-                    buffer.append(token_text)
-                    yield format_sse("token", {"content": token_text})
+                buffer.append(token)
+                yield format_sse("token", {"content": token})
         except asyncio.CancelledError:
             aborted = True
             logger.info("stream_cancelled_by_client", user_id=user_id, chat_id=actual_chat_id)

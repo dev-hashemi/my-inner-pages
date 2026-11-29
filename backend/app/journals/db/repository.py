@@ -6,12 +6,11 @@ from typing import Optional, Dict, Any
 from bson import ObjectId
 from beanie import PydanticObjectId
 from beanie.odm.queries.update import UpdateResponse
-from beanie.operators import In, Set
-from pymongo.errors import PyMongoError, DuplicateKeyError
+from pymongo.errors import PyMongoError
 
 from app.journals.db.models import Journal
-from app.core.exceptions import RepositoryException, DocumentNotFoundException
 from app.core.logging import get_logger
+from app.core.repository import repository_errors
 
 logger = get_logger(__name__)
 
@@ -33,7 +32,7 @@ class JournalRepository:
         rumination_index: Optional[float] = None,
         created_at: Optional[datetime] = None,
     ) -> Journal:
-        try:
+        with repository_errors(logger, "journal_create_failed", "create journal", user_id=user_id):
             journal = Journal(
                 user_id=user_id,
                 title=title,
@@ -48,34 +47,24 @@ class JournalRepository:
             await journal.insert()
             logger.info("journal_created", journal_id=str(journal.id), user_id=user_id)
             return journal
-        except PyMongoError as e:
-            logger.error("journal_create_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to create journal: {str(e)}",
-                details={"user_id": user_id, "error": str(e)}
-            )
 
     async def find_by_id(
         self,
         journal_id: PydanticObjectId,
         user_id: str,
     ) -> Optional[Journal]:
-        try:
+        with repository_errors(
+            logger, "journal_find_failed", "find journal", journal_id=str(journal_id)
+        ):
             query = {"_id": journal_id, "user_id": user_id}
             return await self.model.find_one(query)
-        except PyMongoError as e:
-            logger.error("journal_find_failed", error=str(e), journal_id=str(journal_id))
-            raise RepositoryException(
-                f"Failed to find journal: {str(e)}",
-                details={"journal_id": str(journal_id), "error": str(e)}
-            )
 
     def _decode_cursor(self, cursor: str) -> Optional[tuple[datetime, ObjectId]]:
         try:
             raw = base64.b64decode(cursor).decode()
             data = json.loads(raw)
             return datetime.fromisoformat(data["c"]), ObjectId(data["i"])
-        except (ValueError, json.JSONDecodeError, KeyError, Exception):
+        except Exception:
             logger.warning("invalid_cursor", cursor=cursor[:50])
             return None
 
@@ -93,7 +82,7 @@ class JournalRepository:
         q: Optional[str] = None,
         sort: str = "date-desc",
     ) -> tuple[list[Journal], Optional[str]]:
-        try:
+        with repository_errors(logger, "journal_list_failed", "list journals", user_id=user_id):
             is_asc = sort == "date-asc"
             sort_dir = 1 if is_asc else -1
             cmp_op = "$gt" if is_asc else "$lt"
@@ -143,29 +132,19 @@ class JournalRepository:
                 last = journals[-1]
                 next_cursor = self._encode_cursor(last.created_at, last.id)
             return journals, next_cursor
-        except PyMongoError as e:
-            logger.error("journal_list_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to list journals: {str(e)}",
-                details={"user_id": user_id, "error": str(e)}
-            )
 
     async def count_by_user(
         self,
         user_id: str,
     ) -> int:
-        try:
+        with repository_errors(logger, "journal_count_failed", "count journals", user_id=user_id):
             query = {"user_id": user_id}
             return await self.model.find(query).count()
-        except PyMongoError as e:
-            logger.error("journal_count_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to count journals: {str(e)}",
-                details={"user_id": user_id, "error": str(e)}
-            )
 
     async def sum_words_by_user(self, user_id: str) -> int:
-        try:
+        with repository_errors(
+            logger, "journal_sum_words_failed", "sum journal words", user_id=user_id
+        ):
             collection = self.model.get_motor_collection()
             pipeline = [
                 {"$match": {"user_id": user_id}},
@@ -182,12 +161,6 @@ class JournalRepository:
             if legacy_docs:
                 total += sum(len((d.get("content_text") or "").split()) for d in legacy_docs)
             return total
-        except PyMongoError as e:
-            logger.error("journal_sum_words_failed", error=str(e), user_id=user_id)
-            raise RepositoryException(
-                f"Failed to sum journal words: {str(e)}",
-                details={"user_id": user_id, "error": str(e)},
-            )
 
     async def find_first_by_user(self, user_id: str) -> Optional[Journal]:
         try:
@@ -215,7 +188,9 @@ class JournalRepository:
         rumination_index: Optional[float] = None,
         created_at: Optional[datetime] = None,
     ) -> Optional[Journal]:
-        try:
+        with repository_errors(
+            logger, "journal_update_failed", "update journal", journal_id=str(journal_id)
+        ):
             update_data = {"updated_at": datetime.now(timezone.utc)}
 
             if title is not None:
@@ -240,27 +215,17 @@ class JournalRepository:
             if journal:
                 logger.info("journal_updated", journal_id=str(journal_id), user_id=user_id)
             return journal
-        except PyMongoError as e:
-            logger.error("journal_update_failed", error=str(e), journal_id=str(journal_id))
-            raise RepositoryException(
-                f"Failed to update journal: {str(e)}",
-                details={"journal_id": str(journal_id), "error": str(e)}
-            )
 
     async def delete(
         self,
         journal_id: PydanticObjectId,
         user_id: str,
     ) -> bool:
-        try:
+        with repository_errors(
+            logger, "journal_delete_failed", "delete journal", journal_id=str(journal_id)
+        ):
             res = await self.model.find_one({"_id": journal_id, "user_id": user_id}).delete()
             if res and res.deleted_count > 0:
                 logger.info("journal_deleted", journal_id=str(journal_id), user_id=user_id)
                 return True
             return False
-        except PyMongoError as e:
-            logger.error("journal_delete_failed", error=str(e), journal_id=str(journal_id))
-            raise RepositoryException(
-                f"Failed to delete journal: {str(e)}",
-                details={"journal_id": str(journal_id), "error": str(e)}
-            )

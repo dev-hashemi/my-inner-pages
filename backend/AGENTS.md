@@ -46,6 +46,8 @@ Python 3.11+ FastAPI server with MongoDB/Beanie, LangChain AI, JWT auth.
 - `VERIFICATION_URL_BASE` controls the link in the email (default: `http://localhost:5173?verify=`)
 
 ## Key conventions
+- Settings that read the repository-root `.env` inherit `EnvironmentSettings`. Module prefixes belong on the subclass.
+- Repositories use `app.core.repository.repository_errors` for operations that translate MongoDB driver errors to `RepositoryException`. Keep operation-specific log events and identifiers at the call site.
 - **Type hints:** mandatory on all function signatures
 - **Docstrings:** Google-style with Args/Returns/Raises
 - **Logging:** `structlog.get_logger(__name__)`, key-value pairs

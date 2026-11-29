@@ -11,10 +11,7 @@ class ChatHistoryManager:
         if not messages:
             return []
 
-        if len(messages) <= self.max_messages * 2:
-            result = self._to_dict_list(messages)
-        else:
-            result = self._to_dict_list(messages[-(self.max_messages * 2):])
+        result = self._to_dict_list(messages[-(self.max_messages * 2):])
 
         logger.debug(
             "history_windowed",
