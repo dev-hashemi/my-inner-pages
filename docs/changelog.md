@@ -118,7 +118,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `useWebSocketConnection.ts` — same-origin WS URL (via `window.location`), no `?token=` param
   - `LoginPage.tsx` — "Sign in with Google" button with Google SVG icon, "or sign in with email" divider
 - **Email Verification System** — Full email verification flow using Resend:
-  - `POST /auth/verify-email/{token}` — verify email address via token link
+  - `GET /auth/verify-email/{token}` — verify email address via token link
   - `POST /auth/resend-verification` — resend verification email
   - `EmailService` wrapper around Resend SDK for transactional emails
   - Verification tokens stored in MongoDB with 24h expiry
@@ -284,7 +284,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Context injection into chat and mirror prompts
 
 #### Search
-- Semantic search across journal entries
+- Client-side text search across loaded journal entries (server-side regex search added in v0.6.1-alpha)
 
 #### UI/UX
 - Landing page with feature overview
