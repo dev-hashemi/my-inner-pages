@@ -37,7 +37,8 @@ jobs:
         run: |
           uv sync --frozen
           backend_log="$RUNNER_TEMP/playwright-backend.log"
-          uv run --no-sync uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$backend_log" 2>&1 &
+          # A long-lived uv run process would hold the cache lock during post-job cleanup.
+          .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$backend_log" 2>&1 &
           backend_pid=$!
           for attempt in {1..60}; do
             if ! kill -0 "$backend_pid" 2>/dev/null; then
